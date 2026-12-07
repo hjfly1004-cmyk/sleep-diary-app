@@ -338,8 +338,9 @@
   .tl-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
   .tl-inner{min-width:560px;}
   .tl-hours{display:flex;padding-left:52px;margin-bottom:7px;}
-  .tl-hours-inner{display:flex;flex:1;}
-  .tl-hours-inner div{flex:1;text-align:center;font-size:9.5px;color:var(--ink-faint);}
+  /* 시간 숫자는 그 시각의 경계선 위에 (칸 가운데에 두면 30분 밀려 보인다 — 2026-12-07 고침) */
+  .tl-hours-inner{position:relative;flex:1;height:13px;}
+  .tl-hours-inner div{position:absolute;top:0;transform:translateX(-50%);font-size:9.5px;color:var(--ink-faint);white-space:nowrap;}
   .tl-meta-head{width:62px;flex-shrink:0;text-align:right;font-size:9px;color:var(--ink-faint);padding-left:6px;white-space:nowrap;}
   .tl-row{display:flex;align-items:center;margin-bottom:11px;}
   .tl-date{width:52px;font-size:11px;color:var(--ink-soft);flex-shrink:0;font-weight:500;}
@@ -965,7 +966,7 @@
     }
     var startH=20;
     var hoursLab='<div class="tl-hours"><div class="tl-hours-inner">';
-    for(var i=0;i<24;i++){ var h=(startH+i)%24; var disp=h===0?'12':h>12?(h-12):h; hoursLab+='<div>'+(i%2===0?disp:'')+'</div>'; }
+    for(var i=0;i<24;i+=2){ var h=(startH+i)%24; var disp=h===0?'12':h>12?(h-12):h; hoursLab+='<div style="left:'+(i/24*100).toFixed(3)+'%">'+disp+'</div>'; }
     hoursLab+='</div><div class="tl-meta-head">SE · 컨디션</div></div>';
 
     var rows='';
