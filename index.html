@@ -708,7 +708,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>
         패턴 분석
       </div>
-      <div class="card-sub">최근 7일 기록을 보고, 5회기 동안 배운 것 중 지금 써 볼 것을 알려 줘요.</div>
+      <div class="card-sub" id="t-analysis-sub"></div>
       <ul id="t-analysis-list"></ul>
       <div class="disc">※ 임상적 판단을 대신하지 않습니다. 진료 시 참고용으로 활용하세요.</div>
     </div>
@@ -1071,10 +1071,18 @@
     });
   }
 
-  // ---- analysis: 5회기에서 배운 기법 적용 (2026-11-25, 선생님 지시) ----
-  // 원본의 해석 문장(시사·감별·비회복성 수면·수면 오지각 등)과 「이렇게 해보세요」 카드를 없애고,
-  // 최근 7일 기록(수면처방 탭과 같은 기간)을 보고 불면 CBT 5회기에서 배운 기법 중 지금 써 볼 것을 알려 준다.
-  // 기준: 입면·야간 각성 30분(선생님 결정) · 수면다원검사 권유는 원본 문구·링크 그대로(선생님 결정).
+  // ---- analysis: 패턴 분석 (2026-11-25 처음 만듦, 2026-12-07 고침 — 선생님 지시) ----
+  // 최근 7일 기록(수면처방 탭과 같은 기간)을 본다.
+  // ① 단계 맞추기: 「수면처방」 탭에 처방이 하나라도 적혀 있으면(5회기 뒤) 배운 기법 안내까지,
+  //    처방이 없으면(회기 진행 중) 기록에 보이는 사실만 짧게 보여 주고 "진료 때 선생님과 함께 봐요".
+  // ② 밤 시간 순서로 묶기: 잠들 때 → 밤에 깰 때(각성·화장실·걱정 한 항목) → 아침·낮(기상 시각·낮잠) → 생각 → 진료.
+  //    숫자 칸과 겹치던 「평균 수면효율」 항목은 뺐다.
+  // ③ 수면다원검사 권유: 문구·링크는 원본 그대로(선생님 결정), 조건만 좁힘 —
+  //    PSG는 다른 수면장애(호흡 관련·주기성 사지운동 등)가 의심되거나 치료저항일 때 [Riemann_2023_The-European-Insomnia-Guideline-update, p.1].
+  //    → 자주 깸(4회+) 밤이 30% 이상 / 깬 이유에 코골이·숨·다리 같은 말 / 처방 4주 넘게 했는데 최근 7일 효율 80% 미만.
+  //    (4주·80%는 선생님 승인 2026-12-07의 화면용 기준. 80% = 수면처방 탭 LO와 같음)
+  // ④ 생각 바꾸기는 "~ 같은 생각이 들었다면"으로, 걱정 낱말에서 '생각' 하나만으로는 걸리지 않게.
+  // 기준: 입면·야간 각성 30분(선생님 결정).
   var LINK_PSG='https://blog.naver.com/psychoedu/224242416557';
   function linkBtn(url,label){
     return '<a class="r-link" href="'+url+'" target="_blank" rel="noopener">'+label+
@@ -1085,14 +1093,23 @@
     var t=new Date(), today=ymdL(t); t.setDate(t.getDate()-7); var lo=ymdL(t);
     return entries.filter(function(e){ return e.date>lo && e.date<=today; });
   }
+  function rxList(){
+    try{ var o=JSON.parse(localStorage.getItem('sleepDiary.rx.v1')); return (o&&o.list)||[]; }catch(err){ return []; }
+  }
   // 그 아침 기록에 걸리는 처방 (수면처방 탭 sleepDiary.rx.v1 — 처방을 정한 다음 날 아침 기록부터)
   function rxFor(date){
-    try{ var o=JSON.parse(localStorage.getItem('sleepDiary.rx.v1')), r=null;
-      ((o&&o.list)||[]).forEach(function(x){ if(x.from<date) r=x; }); return r; }catch(err){ return null; }
+    var r=null; rxList().forEach(function(x){ if(x.from<date) r=x; }); return r;
   }
   // a가 b보다 몇 분 늦은가 (자정 넘김 고려, -720~720)
   function diffMin(a,b){ var d=((toMin(a)-toMin(b))%1440+1440)%1440; return d>720?d-1440:d; }
-  function hasWord(notes,ws){ return notes.some(function(t){ return ws.some(function(w){ return t.indexOf(w)>=0; }); }); }
+  function findWord(notes,ws){
+    for(var i=0;i<notes.length;i++) for(var j=0;j<ws.length;j++) if(notes[i].indexOf(ws[j])>=0) return ws[j];
+    return '';
+  }
+  var W_TOILET=['소변','화장실'];
+  var W_WORRY=['걱정','고민','불안','잡념','되새김','생각이 많','생각이 꼬리','생각이 계속'];
+  // 몸의 원인 낱말 → 화면에 보일 이름
+  var W_BODY={'코골':'코골이','코를 골':'코골이','무호흡':'무호흡','숨이 막':'숨 막힘','숨막':'숨 막힘','숨 막':'숨 막힘','숨이 차':'숨 막힘','다리':'다리 불편','하지불안':'다리 불편','쥐가':'다리 불편','꿈틀':'다리 불편'};
 
   function renderAnalysis(){
     var box=document.getElementById('t-analysis');
@@ -1100,62 +1117,92 @@
     if(es.length<3){ box.style.display='none'; return; }
     box.style.display='block';
     var n=es.length, L=[];
-    function item(tag,what,how){ L.push('<b class="ana-tag">'+tag+'</b>'+what+(how?'<span class="ana-how">→ '+how+'</span>':'')); }
+    var rxs=rxList(), learned=rxs.length>0;   // 처방이 있으면 5회기를 마친 것으로 본다
+    document.getElementById('t-analysis-sub').textContent = learned
+      ? '최근 7일 기록을 보고, 5회기 동안 배운 것 중 지금 써 볼 것을 알려 줘요.'
+      : '최근 7일 기록에서 눈에 띄는 점이에요. 진료 때 선생님과 함께 봐요.';
+    // what = 기록에 보이는 사실(늘 보임), hows = 배운 기법(처방이 있을 때만)
+    function item(tag,what,hows){
+      var h=learned?(hows||[]).filter(Boolean):[];
+      L.push('<b class="ana-tag">'+tag+'</b>'+what+h.map(function(x){return '<span class="ana-how">→ '+x+'</span>';}).join(''));
+    }
     var notes=[];
     es.forEach(function(e){ (e.wakes||[]).forEach(function(w){ var t=(w.note||'').trim(); if(t) notes.push(t); }); });
 
-    // 수면제한 — 계산은 「수면처방」 탭에만 둔다
-    var aSe=Math.round(es.reduce(function(a,e){return a+calc(e).se;},0)/n*10)/10;
-    item('수면제한','최근 7일 평균 수면효율 '+aSe+'% ('+n+'일 기록).','이번 주 눕는 시각은 <a href="#" class="ana-go" data-go="hygiene">「수면처방」 탭</a>에서 확인해요.');
+    // 1. 잠들 때
+    var solDays=es.filter(function(e){return calc(e).sol>30;}).length;
+    if(solDays) item('잠들 때','잠들기까지 30분 넘게 걸린 날이 '+solDays+'일 있어요.',
+      ['자극조절: 15분 안에 잠이 안 온다는 느낌이면 침실 밖으로 나가요. 나가서는 이완훈련(복식호흡 · 점진적 근이완 · 자율긴장이완)을 하고, 졸음이 다시 올 때만 침실로 돌아와요.']);
 
-    // 처방 시각 지키기
+    // 2. 밤에 깰 때 — 각성 시간·화장실·걱정을 한 항목으로
+    var wasoDays=es.filter(function(e){return wasoTotal(e)>30;}).length;
+    var toilet=!!findWord(notes,W_TOILET), worry=!!findWord(notes,W_WORRY);
+    if(wasoDays||toilet||worry){
+      var w=[], why=[];
+      if(wasoDays) w.push('밤에 깨서 30분 넘게 깨어 있던 날이 '+wasoDays+'일 있어요.');
+      if(toilet) why.push('소변·화장실'); if(worry) why.push('걱정·불안');
+      if(why.length) w.push('깬 이유에 '+why.join(', ')+'이 적혀 있어요.');
+      item('밤에 깰 때',w.join(' '),[
+        '자극조절: 깬 뒤에도 15분 안에 다시 잠이 안 온다는 느낌이면 침실 밖으로 나가요.',
+        toilet?'화장실에 다녀온 뒤에는 바로 침실로 돌아와요(집 안을 돌아다니지 않기).':'',
+        worry?'마음챙김: 생각이 2분 넘게 이어지면 2분 규칙으로 확인하고, 되새김이면 마음챙김 호흡이나 감각 알아차리기를 해요. 밤에 침실 밖에서는 휴대폰 없이, 낮에는 「마음챙김」 탭으로 연습해요.':''
+      ]);
+    }
+
+    // 3. 아침·낮 — 침대에서 나오는 시각, 낮잠
+    var mw=[], mh=[];
     var withRx=0, early=0, lateOut=0;
     es.forEach(function(e){ var r=rxFor(e.date); if(!r) return; withRx++;
       if(e.bedin && diffMin(e.bedin,r.bed)<-15) early++;
       if(e.bedout && diffMin(e.bedout,r.wake)>15) lateOut++; });
-    if(withRx && (early||lateOut)){
-      var p=[]; if(early) p.push('15분 넘게 일찍 누운 날 '+early+'일'); if(lateOut) p.push('15분 넘게 늦게 나온 날 '+lateOut+'일');
-      item('수면제한','처방보다 '+p.join(' · ')+'이 있어요.','처방한 눕는 시각과 침대에서 나오는 시각을 지켜요. 몇 시간을 잤든 주말에도 같은 시각에 나와요.');
-    } else if(!withRx){
+    if(withRx){
+      if(early||lateOut){
+        var p=[]; if(early) p.push('15분 넘게 일찍 누운 날 '+early+'일'); if(lateOut) p.push('15분 넘게 늦게 나온 날 '+lateOut+'일');
+        mw.push('처방보다 '+p.join(' · ')+'이 있어요.');
+        mh.push('수면제한: 처방한 눕는 시각과 침대에서 나오는 시각을 지켜요. 몇 시간을 잤든 주말에도 같은 시각에 나와요.');
+      }
+    } else {
       var outs=es.map(function(e){return toMin(e.bedout);}).filter(function(v){return v!=null;});
       if(outs.length>1){
         var base=outs[0], ds=outs.map(function(v){ var d=((v-base)%1440+1440)%1440; return d>720?d-1440:d; });
-        if(Math.max.apply(null,ds)-Math.min.apply(null,ds)>60)
-          item('자극조절','침대에서 나오는 시각이 날마다 1시간 넘게 달라요.','몇 시간을 잤든 매일 같은 시각에 일어나요 (자극조절 5번 · 수면위생 3번).');
+        if(Math.max.apply(null,ds)-Math.min.apply(null,ds)>60){
+          mw.push('침대에서 나오는 시각이 날마다 1시간 넘게 달라요.');
+          mh.push('자극조절: 몇 시간을 잤든 매일 같은 시각에 일어나요 (자극조절 5번 · 수면위생 3번).');
+        }
       }
     }
-
-    // 자극조절 — 잠이 안 올 때
-    var solDays=es.filter(function(e){return calc(e).sol>30;}).length;
-    if(solDays) item('자극조절','잠들기까지 30분 넘게 걸린 날이 '+solDays+'일 있어요.','15분 안에 잠이 안 온다는 느낌이면 침실 밖으로 나가요. 나가서는 이완훈련(복식호흡 · 점진적 근이완 · 자율긴장이완)을 하고, 졸음이 다시 올 때만 침실로 돌아와요.');
-    var wasoDays=es.filter(function(e){return wasoTotal(e)>30;}).length;
-    if(wasoDays) item('자극조절','밤에 깨서 30분 넘게 깨어 있던 날이 '+wasoDays+'일 있어요.','깬 뒤에도 15분 안에 다시 잠이 안 온다는 느낌이면 침실 밖으로 나가요.');
-    if(hasWord(notes,['소변','화장실'])) item('자극조절','깬 이유에 소변·화장실이 적혀 있어요.','화장실에 다녀온 뒤 바로 침실로 돌아와요(집 안을 돌아다니지 않기). 그 뒤에도 계속 잠이 안 오면 자극조절을 써요.');
-
-    // 수면위생
     var napDays=es.filter(function(e){return +e.nap>0;}).length;
-    if(napDays) item('수면위생','낮잠을 잔 날이 '+napDays+'일 있어요.','낮잠은 피하고, 꼭 자야 한다면 오후 3시 전, 30분 이내로 해요 (수면위생 13번).');
+    if(napDays){
+      mw.push('낮잠을 잔 날이 '+napDays+'일 있어요.');
+      mh.push('수면위생: 낮잠은 피하고, 꼭 자야 한다면 오후 3시 전, 30분 이내로 해요 (수면위생 13번).');
+    }
+    if(mw.length) item('아침·낮',mw.join(' '),mh);
 
-    // 생각 바꾸기 (3·4회기)
+    // 4. 생각 (3·4회기)
     var badDays=es.filter(function(e){return e.cond===1;}).length;
-    if(badDays) item('생각 바꾸기','아침 컨디션이 「나쁘다」인 날이 '+badDays+'일 있어요.','"오늘 하루를 망칠 거야" 같은 생각이 떠오르면, <a href="#" class="ana-go" data-go="think">「생각바꾸기」 탭</a>에 적어 보며 다른 생각을 찾아봐요. 수면 처방 카드에 적은 바뀐 생각도 떠올려요.');
+    if(badDays) item(learned?'생각':'아침 컨디션','아침 컨디션이 「나쁘다」인 날이 '+badDays+'일 있어요.',
+      ['생각 바꾸기: 그날 "오늘 하루를 망칠 거야" 같은 생각이 들었다면, <a href="#" class="ana-go" data-go="think">「생각바꾸기」 탭</a>에 적어 보며 다른 생각을 찾아봐요. 수면 처방 카드에 적은 바뀐 생각도 떠올려요.']);
 
-    // 마음챙김 (5회기)
-    if(hasWord(notes,['걱정','생각','고민','불안','잡념']))
-      item('마음챙김','깬 이유에 걱정·생각이 적혀 있어요.','2분 넘게 생각이 이어지면 2분 규칙으로 확인하고, 되새김이면 마음챙김 호흡이나 감각 알아차리기를 해요. 밤에 침실 밖에서는 휴대폰 없이, 낮에는 「마음챙김」 탭으로 연습해요.');
-
-    // 수면다원검사 권유 — 원본 「이렇게 해보세요」 문구·링크 그대로 (선생님 결정)
-    var aWaso=es.reduce(function(a,e){return a+wasoTotal(e);},0)/n;
+    // 5. 진료 — 수면다원검사 권유 (문구·링크는 원본 그대로, 조건만 좁힘)
     var freqNights=es.filter(isFreq).length;
-    var nightsWithWake=es.filter(function(e){return (e.wakes||[]).some(function(w){return w.time||w.dur>0;})||isFreq(e);}).length;
-    if(nightsWithWake>=Math.ceil(n*0.5) || aWaso>30 || freqNights>=Math.ceil(n*0.3)){
-      var freqPhrase = freqNights>0
-        ? '하룻밤에 4회 이상 자주 깬 날이 '+freqNights+'/'+n+'일 있을 만큼 수면이 자주 끊기고 있습니다.'
-        : '새벽 각성이 반복되고 있습니다('+nightsWithWake+'/'+n+'일'+(aWaso>0?', 평균 '+Math.round(aWaso)+'분':'')+').';
-      L.push('<b class="ana-tag">진료</b>새벽에 자주 깬다면 원인을 확인해보세요<span class="ana-how">'+freqPhrase+' 잠드는 습관 외에 코골이·수면무호흡 같은 <b>몸의 원인</b>이 숨어 있을 수 있어요. 특히 약을 먹어도 개운하지 않거나 낮에 많이 졸리다면, 전문가와 함께 <b>수면다원검사</b>로 원인을 확인해보시길 권합니다.</span>'+linkBtn(LINK_PSG,'수면다원검사 알아보기'));
+    var bodyWord=W_BODY[findWord(notes,Object.keys(W_BODY))]||'';
+    var aSe=Math.round(es.reduce(function(a,e){return a+calc(e).se;},0)/n*10)/10;
+    var since=new Date(); since.setDate(since.getDate()-28);
+    var firstFrom=rxs.reduce(function(m,x){return !m||x.from<m?x.from:m;},'');
+    var longRx=learned && firstFrom && firstFrom<=ymdL(since);
+    var resistant=longRx && aSe<80;
+    if(freqNights>=Math.ceil(n*0.3) || bodyWord || resistant){
+      var ph=[];
+      if(freqNights>=Math.ceil(n*0.3)) ph.push('하룻밤에 4회 이상 자주 깬 날이 '+freqNights+'/'+n+'일 있을 만큼 수면이 자주 끊기고 있습니다.');
+      if(bodyWord) ph.push('깬 이유에 「'+bodyWord+'」 같은 말이 적혀 있습니다.');
+      if(resistant) ph.push('수면처방을 4주 넘게 이어 왔는데도 최근 7일 수면효율이 '+aSe+'%입니다.');
+      L.push('<b class="ana-tag">진료</b>새벽에 자주 깬다면 원인을 확인해보세요<span class="ana-how">'+ph.join(' ')+' 잠드는 습관 외에 코골이·수면무호흡 같은 <b>몸의 원인</b>이 숨어 있을 수 있어요. 특히 약을 먹어도 개운하지 않거나 낮에 많이 졸리다면, 전문가와 함께 <b>수면다원검사</b>로 원인을 확인해보시길 권합니다.</span>'+linkBtn(LINK_PSG,'수면다원검사 알아보기'));
     }
 
-    if(L.length===1) item('잘하고 있어요','최근 7일 기록에서 눈에 띄는 것이 없어요.','지금처럼 처방 시각을 지키고 수면일기를 이어 가요.');
+    if(!L.length){
+      if(learned) L.push('<b class="ana-tag">잘하고 있어요</b>최근 7일 기록에서 눈에 띄는 것이 없어요.<span class="ana-how">→ 지금처럼 처방 시각을 지키고 수면일기를 이어 가요. 이번 주 눕는 시각은 <a href="#" class="ana-go" data-go="hygiene">「수면처방」 탭</a>에서 확인해요.</span>');
+      else L.push('<b class="ana-tag">이번 주</b>최근 7일 기록에서 크게 눈에 띄는 점은 없어요. 수면일기를 이어 가요.');
+    }
 
     var ul=document.getElementById('t-analysis-list');
     ul.innerHTML=L.map(function(x){return '<li>'+x+'</li>';}).join('');
